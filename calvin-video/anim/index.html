@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Calvin-Zyklus Animation</title>
+<style>html,body{margin:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=1920,H=1080,FONT='"DejaVu Sans","Liberation Sans",Arial,sans-serif';
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const es=(t,a,b)=>ease(seg(t,a,b));
+const mix=(c1,c2,t)=>c1.map((v,i)=>Math.round(lerp(v,c2[i],t)));
+const rgb=(c,a=1)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const BLUE=[58,120,220],TEAL=[30,235,205],GRAY=[150,150,158],YEL=[250,205,40],GRN=[70,200,90],ORG=[255,140,30],PALE=[170,195,175];
+const CS=44,UN=48;
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function trackPos(deg){const a=deg*Math.PI/180;return{x:960+560*Math.cos(a),y:640+150*Math.sin(a)}}
+function rnd(i){const s=Math.sin(i*127.1+311.7)*43758.5453;return s-Math.floor(s)}
+
+/* ---------- Figuren ---------- */
+function cube(x,y,col,dots){
+  ctx.fillStyle=rgb(col);rr(x-CS/2,y-CS/2,CS,CS,8);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.38)';rr(x-CS/2+4,y-CS/2+4,CS-8,10,5);ctx.fill();
+  ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=2.5;rr(x-CS/2,y-CS/2,CS,CS,8);ctx.stroke();
+  if(dots){ctx.fillStyle='#d62828';for(const dx of[-9,9]){ctx.beginPath();ctx.arc(x+dx,y+5,5,0,7);ctx.fill()}}
+}
+function pkg(x,y,s=1){ctx.save();ctx.translate(x,y);ctx.scale(s,s);cube(0,0,GRAY,true);ctx.restore()}
+function cart(cx,cy,n,cols,o={}){
+  const w=UN*n-4,L=cx-w/2;ctx.save();
+  if(o.alpha!=null)ctx.globalAlpha*=o.alpha;
+  if(o.glow){ctx.shadowColor=o.glow;ctx.shadowBlur=45}
+  ctx.fillStyle='#2b3a46';rr(L-4,cy+CS/2-4,w+8,14,6);ctx.fill();
+  for(let i=0;i<n;i++){const c=Array.isArray(cols[0])?cols[i]:cols;cube(L+CS/2+i*UN,cy,c,o.dots===i)}
+  ctx.shadowBlur=0;ctx.fillStyle='#14202a';
+  for(const wx of[L+18,L+w-18]){ctx.beginPath();ctx.arc(wx,cy+CS/2+13,11,0,7);ctx.fill()}
+  ctx.restore();
+}
+function battery(x,y,col,s=1,a=1){ctx.save();ctx.globalAlpha*=a;ctx.translate(x,y);ctx.scale(s,s);
+  ctx.fillStyle=rgb(col);rr(-17,-26,34,52,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=2.5;ctx.stroke();
+  ctx.fillStyle='#555';rr(-8,-33,16,9,3);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.4)';rr(-12,-20,7,38,3);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.moveTo(3,-14);ctx.lineTo(-5,3);ctx.lineTo(1,3);ctx.lineTo(-3,15);ctx.lineTo(7,-3);ctx.lineTo(1,-3);ctx.closePath();ctx.fill();ctx.restore()}
+function cell(x,y,col,s=1,a=1){ctx.save();ctx.globalAlpha*=a;ctx.translate(x,y);ctx.scale(s,s);
+  ctx.fillStyle=rgb(col);rr(-22,-22,44,44,10);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=2.5;ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.4)';for(const dy of[-11,0,11]){rr(-14,dy-2,28,4,2);ctx.fill()}
+  ctx.fillStyle='#555';rr(-6,-30,12,8,2);ctx.fill();ctx.restore()}
+function ring(x,y,r,glow=0){ctx.save();ctx.shadowColor='#fff3a0';ctx.shadowBlur=20+glow*40;
+  ctx.lineJoin='round';ctx.strokeStyle='#fff6c8';ctx.lineWidth=r*.3;ctx.beginPath();
+  for(let i=0;i<6;i++){const a=Math.PI/6+i*Math.PI/3;const px=x+r*Math.cos(a),py=y+r*Math.sin(a);i?ctx.lineTo(px,py):ctx.moveTo(px,py)}
+  ctx.closePath();ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='rgba(180,140,40,.5)';ctx.lineWidth=2;ctx.stroke();ctx.restore()}
+function rubi(x,y,tx,ty,t){
+  y+=Math.sin(t*3)*5;
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x,y+92,55,13,0,0,7);ctx.fill();
+  const bx=x+36,by=y+22,mx=(bx+tx)/2,my=(by+ty)/2+34;
+  ctx.lineCap='round';ctx.strokeStyle='#c9650f';ctx.lineWidth=20;ctx.beginPath();ctx.moveTo(bx,by);ctx.quadraticCurveTo(mx,my,tx,ty);ctx.stroke();
+  const ang=Math.atan2(ty-my,tx-mx);ctx.lineWidth=9;
+  for(const d of[-.65,.65]){ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(tx+Math.cos(ang+d)*28,ty+Math.sin(ang+d)*28);ctx.stroke()}
+  const g=ctx.createRadialGradient(x-20,y-25,8,x,y,70);g.addColorStop(0,'#ffc070');g.addColorStop(1,'#e8730c');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,64,0,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.3)';ctx.lineWidth=3;ctx.stroke();
+  ctx.strokeStyle='#8a4a10';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(x,y-64);ctx.lineTo(x+6,y-84);ctx.stroke();
+  ctx.fillStyle='#ffdd44';ctx.beginPath();ctx.arc(x+6,y-86,8,0,7);ctx.fill();
+  const la=Math.atan2(ty-y,tx-x);
+  for(const ex of[-23,23]){ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(x+ex,y-8,15,18,0,0,7);ctx.fill();
+    ctx.fillStyle='#1b1b1b';ctx.beginPath();ctx.arc(x+ex+Math.cos(la)*5,y-8+Math.sin(la)*6,7,0,7);ctx.fill()}
+  ctx.fillStyle='rgba(120,60,10,.35)';rr(x-26,y+26,52,12,6);ctx.fill();
+}
+function spark(x,y,t,n=8){ctx.save();ctx.strokeStyle='#fff3a0';ctx.lineWidth=3;ctx.lineCap='round';
+  const p=(t%0.5)/0.5;for(let i=0;i<n;i++){const a=i/n*6.28+rnd(i);const r1=8+p*10,r2=r1+10*(1-p);
+  ctx.globalAlpha=1-p;ctx.beginPath();ctx.moveTo(x+Math.cos(a)*r1,y+Math.sin(a)*r1);ctx.lineTo(x+Math.cos(a)*r2,y+Math.sin(a)*r2);ctx.stroke()}ctx.restore()}
+
+/* ---------- Hintergrund ---------- */
+function bg(t,opt={}){const noTrack=opt.noTrack;
+  let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1c5a3a');g.addColorStop(.5,'#2e8a55');g.addColorStop(1,'#1a4a30');
+  ctx.fillStyle=g;ctx.fillRect(-300,-300,W+600,H+600);
+  ctx.fillStyle='rgba(255,255,255,.06)';for(let i=0;i<9;i++){rr(40+i*215,260,160,130,16);ctx.fill()}
+  let f=ctx.createLinearGradient(0,420,0,H);f.addColorStop(0,'#3aa066');f.addColorStop(1,'#1f5a3a');
+  ctx.fillStyle=f;ctx.fillRect(-300,420,W+600,H);
+  if(!noTrack){ctx.strokeStyle='#27463a';ctx.lineWidth=74;ctx.beginPath();ctx.ellipse(960,640,560,150,0,0,7);ctx.stroke();
+  ctx.strokeStyle='#e8e0a0';ctx.lineWidth=5;ctx.setLineDash([30,26]);ctx.beginPath();ctx.ellipse(960,640,560,150,0,0,7);ctx.stroke();ctx.setLineDash([]);}
+  // Lagerraum
+  ctx.save();ctx.shadowColor='#ffe27a';ctx.shadowBlur=45;ctx.fillStyle='rgba(255,243,170,.30)';rr(60,40,480,200,26);ctx.fill();ctx.restore();
+  ctx.strokeStyle='rgba(255,240,150,.8)';ctx.lineWidth=5;rr(60,40,480,200,26);ctx.stroke();
+  ctx.fillStyle='rgba(60,40,10,.35)';rr(80,150,440,10,4);ctx.fill();
+  if(!opt.noShelf){for(let i=0;i<5;i++){battery(110+i*58,120,YEL,.85);cell(330+i*50,125,GRN,.8)}}
+  // Luke
+  ctx.fillStyle='#10261a';ctx.beginPath();ctx.ellipse(1380,70,95,28,0,0,7);ctx.fill();
+  ctx.strokeStyle='#8fd3a8';ctx.lineWidth=7;ctx.stroke();
+}
+function stock(t,arrive){ // Vorrat links unten
+  for(let i=0;i<12;i++){
+    const isB=i%2===0,k=i>>1,x=110+k*54,y=isB?790:850;
+    let a=1,px=x,py=y;
+    if(arrive){const p=es(t,.8+i*.4,2.3+i*.4);if(p<=0)continue;px=lerp(300,x,p);py=lerp(160,y,p)-Math.sin(p*3.14)*120}
+    isB?battery(px,py,YEL,.9):cell(px,py,GRN,.9);
+  }
+}
+function pieces(list){list.sort((a,b)=>a.y-b.y);list.forEach(o=>o.f())}
+
+/* ---------- Szenen (lt = lokale Zeit) ---------- */
+const P3=[trackPos(90),trackPos(210),trackPos(330)];       // Wagenplätze
+const CY=p=>p.y-30;
+const CENT=[{x:800,y:650},{x:960,y:660},{x:1120,y:650}];    // CO2-Ablageplätze in der Mitte
+const HATCH={x:1380,y:70};
+
+function sceneDefs(){return[
+{id:'title',dur:4},
+{id:'s1',dur:8,sub:'Im Stroma des Chloroplasten steht die Zuckerfabrik. ATP und NADPH aus der Lichtreaktion liefern die Energie.',labels:[{t:'Stroma des Chloroplasten',a:.8,b:7.5}]},
+{id:'s2',dur:8,sub:'Drei Akzeptoren mit je fünf C-Atomen warten auf Fracht. Das CO₂ aus der Luft wird angeliefert.',labels:[{t:'3 × C₅',a:1,b:7.5,s:0},{t:'3 × CO₂',a:3.4,b:7.5,s:1}]},
+{id:'s3',dur:8,sub:'Rubisco bindet das CO₂. Der instabile C₆-Körper zerfällt in zwei C₃-Körper, das Phosphoglycerat. So entstehen sechs PGS.',labels:[{t:'Carboxylierung (Rubisco)',a:.5,b:5.6,s:0},{t:'6 × PGS (C₃)',a:5.8,b:7.7,s:0}]},
+{id:'s4',dur:8,sub:'NADPH reduziert das PGS, ATP liefert dabei Energie. Es entsteht Glycerinaldehyd-3-phosphat, kurz Triosephosphat.',labels:[{t:'Reduktion',a:.4,b:7.7,s:0},{t:'NADPH → NADP⁺',a:1.5,b:7.7,s:1},{t:'ATP → ADP + Pᵢ',a:2.2,b:7.7,s:2}]},
+{id:'s5',dur:9,sub:'Von sechs Triosephosphat verlässt eines den Zyklus. Daraus wird später Glucose aufgebaut. Für ein Glucosemolekül sind zwei Durchläufe nötig.',labels:[{t:'1 × Triosephosphat → Glucose',a:1.5,b:8.6,s:0}]},
+{id:'s6',dur:8,sub:'Die übrigen fünf Moleküle werden unter ATP-Verbrauch zu drei Ribulose-1,5-bisphosphat umgebaut.',labels:[{t:'Regeneration',a:.4,b:7.7,s:0},{t:'5 × C₃ → 3 × C₅',a:1.5,b:7.7,s:1},{t:'ATP → ADP + Pᵢ',a:2.4,b:7.7,s:2}]},
+{id:'s7',dur:9,sub:'Der Zyklus beginnt von vorn. Insgesamt werden aus sechs CO₂, zwölf NADPH und achtzehn ATP ein Glucosemolekül und Wasser.'},
+{id:'eq',dur:6},
+{id:'legend',dur:8}]}
+const SC=sceneDefs();
+
+function s1(lt){
+  const cam={z:lerp(1,1.1,lt/8),x:960,y:540};
+  return{cam,draw(){bg(lt,{noShelf:false});stock(lt,true);
+    for(let i=0;i<46;i++){const x=(rnd(i)*2200+lt*(8+rnd(i+9)*14))%2100-100,y=(rnd(i+3)*1100+Math.sin(lt+i)*20+lt*-6+1100)%1100;
+      ctx.fillStyle=`rgba(255,250,200,${.25+.3*rnd(i+5)})`;ctx.beginPath();ctx.arc(x,y,1.5+rnd(i+7)*3,0,7);ctx.fill()}}}
+}
+function s2(lt){
+  const rot=120*es(lt,.3,6.5);
+  const cam={z:1.04,x:960+Math.sin(lt*.4)*30,y:540};
+  return{cam,draw(){bg(lt);stock(lt);const L=[];
+    for(let k=0;k<3;k++){const p=trackPos(90+k*120+rot);L.push({y:p.y,f:()=>cart(p.x,CY(p),5,BLUE)})}
+    for(let k=0;k<3;k++){const t0=1.8+k*1.4,p=seg(lt,t0,t0+1.2);if(p<=0)continue;
+      const d=CENT[k],e=p*p,bounce=p>=1?Math.max(0,Math.sin((lt-t0-1.2)*14)*10*Math.exp(-(lt-t0-1.2)*5)):0;
+      const x=lerp(HATCH.x,d.x,e),y=lerp(HATCH.y+10,d.y,e)-bounce;L.push({y:y+500,f:()=>pkg(x,y,lerp(.4,1,clamp(p*4)))})}
+    pieces(L)}}
+}
+function s3(lt){
+  const T0=[.1,2.65,5.2],L=[];let rx=1000,ry=420,tip,tipSet=false,focus;
+  const AP=k=>({x:P3[k].x+142,y:CY(P3[k])});
+  const Rk=k=>({x:AP(k).x+100,y:AP(k).y-50});
+  const Sk=k=>({x:CENT[k].x+95,y:CENT[k].y-45});
+  let rp={x:1000,y:420};
+  for(let k=0;k<3;k++){const l=lt-T0[k];const prev=k?Rk(k-1):{x:1000,y:420};
+    if(l>=-.001&&l<.6)rp={x:lerp(prev.x,Sk(k).x,ease(clamp(l/.6))),y:lerp(prev.y,Sk(k).y,ease(clamp(l/.6)))};
+    else if(l>=.6&&l<1.5)rp={x:lerp(Sk(k).x,Rk(k).x,ease((l-.6)/.9)),y:lerp(Sk(k).y,Rk(k).y,ease((l-.6)/.9))-Math.sin((l-.6)/.9*3.14)*40};
+    else if(l>=1.5)rp=Rk(k);}
+  const rest=()=>({x:rp.x+48,y:rp.y+62});
+  tip=rest();
+  const pieceList=[];
+  for(let k=0;k<3;k++){
+    const l=lt-T0[k],P=P3[k],cy=CY(P),Lx=P.x-118,ap=AP(k);
+    let pkgPos=null;
+    if(l<.6){pkgPos={x:CENT[k].x,y:CENT[k].y};if(l>.3){const q=es(l,.3,.6);tip={x:lerp(rest().x,pkgPos.x,q),y:lerp(rest().y,pkgPos.y,q)}}}
+    else if(l<1.5){pkgPos={x:rp.x-48,y:rp.y+62};tip=pkgPos}
+    else if(l<1.8){pkgPos={x:ap.x,y:ap.y};const q=es(l,1.5,1.8);tip={x:lerp(ap.x,rest().x,q),y:lerp(ap.y,rest().y,q)}}
+    // Wagen
+    if(l<1.5){pieceList.push({y:P.y,f:()=>cart(P.x,cy,5,BLUE)});}
+    else if(l<2.1){const wob=l>1.8?Math.sin((l-1.8)*60)*4:0,flash=l>1.8?Math.sin(seg(l,1.8,2.1)*3.14):0;
+      const cols=[BLUE,BLUE,BLUE,BLUE,BLUE,l<2.0?GRAY:BLUE];
+      pieceList.push({y:P.y,f:()=>{cart(Lx+(UN*6-4)/2+wob,cy,6,cols,{dots:l<2.0?5:-1,glow:flash>0?'#ffffff':null});
+        if(flash>0){ctx.fillStyle=`rgba(255,255,255,${flash*.55})`;rr(Lx-8+wob,cy-30,UN*6+12,60,12);ctx.fill()}}})}
+    else{const d=34*es(l,2.1,2.55);
+      pieceList.push({y:P.y,f:()=>{cart(Lx+70-d,cy,3,BLUE);cart(Lx+216+d,cy,3,BLUE)}})}
+    if(pkgPos&&l<1.5)pieceList.push({y:P.y+200,f:()=>pkg(pkgPos.x,pkgPos.y)});
+    else if(pkgPos&&l<1.8)pieceList.push({y:P.y+200,f:()=>pkg(pkgPos.x,pkgPos.y)});
+  }
+  const z=lerp(1.4,1,es(lt,5.9,7.9));
+  focus={x:lerp(rp.x-40,960,es(lt,5.9,7.9)),y:lerp(rp.y+10,540,es(lt,5.9,7.9))};
+  const hz=960/z;focus.x=clamp(focus.x,-130+hz,2050-hz);
+  const hv=540/z;focus.y=clamp(focus.y,-130+hv,1210-hv);
+  return{cam:{z,x:focus.x,y:focus.y},draw(){bg(lt);stock(lt);
+    pieceList.push({y:rp.y+300,f:()=>rubi(rp.x,rp.y,tip.x,tip.y,lt)});pieces(pieceList)}}
+}
+function workshopBack(glow=1){
+  ctx.fillStyle='#2f5a48';rr(740,330,440,420,26);ctx.fill();
+  ctx.fillStyle='#244538';rr(700,300,520,60,18);ctx.fill();
+  const g=ctx.createLinearGradient(0,400,0,720);g.addColorStop(0,`rgba(160,255,230,${.85*glow})`);g.addColorStop(1,`rgba(40,160,150,${.7*glow})`);
+  ctx.save();ctx.shadowColor='#5fffd8';ctx.shadowBlur=50*glow;ctx.fillStyle=g;rr(790,430,340,290,40);ctx.fill();ctx.restore();
+}
+function lane(){ctx.fillStyle='#27463a';ctx.fillRect(-300,690,W+600,60);ctx.strokeStyle='#e8e0a0';ctx.lineWidth=4;ctx.setLineDash([26,22]);ctx.beginPath();ctx.moveTo(-300,720);ctx.lineTo(W+300,720);ctx.stroke();ctx.setLineDash([])}
+function s4(lt){
+  const cy=640,L=[];
+  const st=j=>({a:.3+j*.75,d:3.1}),x0=j=>880-j*150,x1=j=>1800-j*150;
+  const carts=[];
+  for(let j=0;j<6;j++){const{a,d}=st(j);const x=lerp(x0(j),x1(j),es(lt,a,a+d));
+    const cellP=es(x,790,900),battVis=seg(x,740,820)*(1-seg(x,1020,1100)),battG=seg(x,900,960),tealP=es(x,960,1040);
+    carts.push({x,cellP,battVis,battG,tealP});}
+  return{cam:{z:1,x:960,y:540},draw(){bg(lt,{noTrack:true});stock(lt);workshopBack(.6+.4*Math.sin(lt*3)*.5+.4);lane();
+    carts.forEach((c,j)=>{const col=mix(BLUE,TEAL,c.tealP);
+      cart(c.x,cy,3,col,{glow:c.tealP>.2?rgb(TEAL,c.tealP):null});
+      if(c.cellP>0){const cellCol=mix(GRN,PALE,es(c.x,960,1040));cell(c.x,lerp(cy-190,cy-52,c.cellP),cellCol,.9)}
+      if(c.battVis>0){battery(c.x-48,cy-110,mix(YEL,GRAY,c.battG),.95,c.battVis);if(c.x>930&&c.x<1010)spark(c.x-48,cy-110,lt+j)}
+    });
+    ctx.fillStyle=`rgba(190,255,240,${.18+.08*Math.sin(lt*6)})`;ctx.fillRect(950,330,22,420)}}
+}
+function s5(lt){
+  const angs=[30,90,150,210,270,330],L=[];
+  const leave=lt>1.8;
+  const path=[{x:1445,y:535},{x:1570,y:528},{x:1720,y:420},{x:1740,y:330}];
+  let cpos=null,alpha=1;
+  if(lt>=1.8){const u=seg(lt,1.8,6),e=ease(u);let seg3=e*3;const i=Math.min(2,Math.floor(seg3)),f=seg3-i;
+    cpos={x:lerp(path[i].x,path[i+1].x,f),y:lerp(path[i].y,path[i+1].y,f)};alpha=1-seg(lt,5.6,6.1)}
+  const arrive=es(lt,6,7.2),ringR=lerp(48,64,arrive);
+  const gateOpen=lt>1.2;
+  return{cam:{z:1,x:960,y:540},draw(){bg(lt);stock(lt);
+    // Tor
+    ctx.fillStyle='#355a46';rr(1545,430,24,200,8);ctx.fill();rr(1545+64,430,24,200,8);ctx.fill();
+    ctx.save();ctx.shadowColor='#7dffb0';ctx.shadowBlur=gateOpen?30:5;ctx.fillStyle=gateOpen?'#9bffc0':'#6a8a7a';rr(1545,418,88,18,8);ctx.fill();ctx.restore();
+    ring(1740,290,ringR,arrive);
+    const l=[];angs.forEach((a,i)=>{const p=trackPos(a);if(a===330&&leave){if(cpos)l.push({y:cpos.y+100,f:()=>cart(cpos.x,cpos.y,3,TEAL,{glow:rgb(TEAL),alpha})});return}
+      const bob=Math.sin(lt*2+i)*3;l.push({y:p.y,f:()=>cart(p.x,CY(p)+bob,3,TEAL,{glow:rgb(TEAL)})})});
+    pieces(l)}}
+}
+function gear(x,y,r,t,dir=1){ctx.save();ctx.translate(x,y);ctx.rotate(t*dir);ctx.fillStyle='#7f98a8';ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();
+  ctx.fillStyle='#7f98a8';for(let i=0;i<10;i++){ctx.rotate(Math.PI/5);ctx.fillRect(-7,-r-9,14,16)}
+  ctx.fillStyle='#31424e';ctx.beginPath();ctx.arc(0,0,r*.35,0,7);ctx.fill();ctx.restore()}
+function s6(lt){
+  const cy=640,L=[],tx=i=>lerp(100+i*145,960,es(lt,.3+i*.6,.3+i*.6+1.7));
+  const fx=[1780,1520,1260];
+  const c5=j=>{const a=3.8+j*.8;return lerp(1000,fx[j],es(lt,a,a+1.7))};
+  return{cam:{z:1,x:960,y:540},draw(){bg(lt,{noTrack:true});stock(lt);lane();
+    for(let i=0;i<5;i++)cart(tx(i),cy,3,TEAL,{glow:rgb(TEAL)});
+    for(let j=0;j<3;j++)if(lt>3.8+j*.8)cart(c5(j),cy,5,BLUE);
+    // Maschine (verdeckt Wagen)
+    ctx.fillStyle='#5b7686';rr(800,430,320,360,22);ctx.fill();ctx.fillStyle='#3c525f';rr(800,430,320,50,18);ctx.fill();
+    ctx.fillStyle='#1d2d38';rr(800,620,26,120,6);ctx.fill();rr(1094,620,26,120,6);ctx.fill();
+    gear(900,550,38,lt*2);gear(985,520,28,-lt*2.6,1);gear(1040,575,34,lt*2.1);
+    ctx.fillStyle=lt>2.4&&lt<6.5?'#ff9f3a':'#4a4';ctx.beginPath();ctx.arc(1070,455,10,0,7);ctx.fill();
+    for(let i=0;i<5;i++){const g=es(lt,2.4+i*.7,2.9+i*.7);battery(840+i*60,870,mix(YEL,GRAY,g),.9);
+      if(lt>2.4+i*.7&&lt<3.4+i*.7)spark(840+i*60,840,lt-i*.7)}}}
+}
+function s7(lt){
+  const z=lerp(1.3,1,es(lt,0,4.5)),L=[];
+  return{cam:{z,x:lerp(1300,960,es(lt,0,4.5)),y:lerp(450,540,es(lt,0,4.5))},draw(){bg(lt);stock(lt);
+    ring(1740,300,70,.6+.4*Math.sin(lt*3));
+    for(let k=0;k<3;k++){const p=trackPos(90+k*120);L.push({y:p.y,f:()=>cart(p.x,CY(p),5,BLUE)})}
+    const t0=3,p=seg(lt,t0,t0+1.4);
+    if(p>0){const d=CENT[1],e=p*p,x=lerp(HATCH.x,d.x,e),y=lerp(HATCH.y+10,d.y,e);L.push({y:y+500,f:()=>pkg(x,y,lerp(.4,1,clamp(p*4)))})}
+    pieces(L)}}
+}
+function title(lt){
+  return{cam:{z:1,x:960,y:540},draw(){bg(lt,{noShelf:true});ctx.fillStyle='rgba(10,40,25,.55)';ctx.fillRect(-300,-300,W+600,H+600);
+    const a=es(lt,.2,1);ctx.globalAlpha=a;ctx.textAlign='center';ctx.fillStyle='#fff';
+    ctx.font=`bold 84px ${FONT}`;ctx.fillText('Die Zuckerfabrik im Chloroplasten',960,450);
+    ctx.fillStyle='#bff5cf';ctx.font=`48px ${FONT}`;ctx.fillText('Der Calvin-Zyklus',960,530);ctx.globalAlpha=1;
+    cart(760,760,5,BLUE);pkg(1010,760);cart(1180,760,3,TEAL,{glow:rgb(TEAL)});ctx.textAlign='left'}}
+}
+function eq(lt){
+  return{cam:{z:1,x:960,y:540},draw(){ctx.fillStyle='#103522';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
+    ctx.fillStyle='#bff5cf';ctx.font=`bold 52px ${FONT}`;ctx.globalAlpha=es(lt,0,.6);ctx.fillText('Gesamtgleichung des Calvin-Zyklus',960,200);
+    ctx.fillStyle='#fff';ctx.font=`42px ${FONT}`;ctx.globalAlpha=es(lt,.6,1.2);
+    ctx.fillText('① CO₂-Fixierung    ② Reduktion    ③ Regeneration',960,320);
+    ctx.globalAlpha=es(lt,1.5,2.3);ctx.font=`bold 50px ${FONT}`;ctx.fillStyle='#ffe58a';
+    ctx.fillText('6 CO₂ + 12 NADPH + H⁺ + 18 ATP',960,520);ctx.fillText('→ C₆H₁₂O₆ + 12 NADP⁺ + 18 ADP + 18 Pᵢ + 6 H₂O',960,610);
+    ctx.globalAlpha=es(lt,3,3.8);ctx.fillStyle='#bff5cf';ctx.font=`34px ${FONT}`;
+    ctx.fillText('Für 1 Glucose (6 C): 2 Durchläufe mit je 3 CO₂',960,760);ctx.globalAlpha=1;ctx.textAlign='left'}}
+}
+function legend(lt){
+  const items=[
+   {n:'Rubisco',d:'Greifroboter',f:(x,y)=>rubi(x,y-20,x+55,y+35,lt)},
+   {n:'Ribulose-1,5-bisphosphat (C₅)',d:'langer blauer Wagen',f:(x,y)=>cart(x,y,5,BLUE)},
+   {n:'CO₂',d:'graues Paket, rote Punkte',f:(x,y)=>pkg(x,y)},
+   {n:'Phosphoglycerat (PGS, C₃)',d:'kurzer blauer Wagen',f:(x,y)=>cart(x,y,3,BLUE)},
+   {n:'Triosephosphat (C₃)',d:'türkiser Wagen',f:(x,y)=>cart(x,y,3,TEAL,{glow:rgb(TEAL)})},
+   {n:'ATP → ADP + Pᵢ',d:'gelb → grau',f:(x,y)=>{battery(x-40,y,YEL);battery(x+40,y,GRAY)}},
+   {n:'NADPH → NADP⁺',d:'grün → leer',f:(x,y)=>{cell(x-40,y,GRN);cell(x+40,y,PALE)}},
+   {n:'Glucose',d:'Zuckerring (Sechseck)',f:(x,y)=>ring(x,y,44,.5)}];
+  return{cam:{z:1,x:960,y:540},draw(){ctx.fillStyle='#103522';ctx.fillRect(0,0,W,H);ctx.textAlign='center';
+    ctx.fillStyle='#bff5cf';ctx.font=`bold 52px ${FONT}`;ctx.fillText('Legende',960,100);
+    items.forEach((it,i)=>{const cx=300+(i%4)*440,cy=300+(i>>2)*380;ctx.globalAlpha=es(lt,.3+i*.35,.9+i*.35);
+      ctx.fillStyle='rgba(255,255,255,.07)';rr(cx-205,cy-110,410,300,24);ctx.fill();
+      it.f(cx,cy);ctx.fillStyle='#fff';ctx.font=`bold 23px ${FONT}`;ctx.fillText(it.n,cx,cy+95);
+      ctx.fillStyle='#bff5cf';ctx.font=`24px ${FONT}`;ctx.fillText(it.d,cx,cy+140)});ctx.globalAlpha=1;ctx.textAlign='left'}}
+}
+const BUILD={title,s1,s2,s3,s4,s5,s6,s7,eq,legend};
+
+/* ---------- Overlay ---------- */
+function wrap(text,maxW){const w=text.split(' '),lines=[];let cur='';for(const x of w){const t=cur?cur+' '+x:x;if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=x}else cur=t}lines.push(cur);return lines}
+function label(text,slot,a){ctx.save();ctx.globalAlpha=a;ctx.font=`bold 38px ${FONT}`;const w=ctx.measureText(text).width+48,x=60,y=285+slot*72;
+  ctx.fillStyle='rgba(8,40,25,.82)';rr(x,y,w,58,29);ctx.fill();ctx.strokeStyle='#8fe6b0';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(text,x+24,y+41);ctx.restore()}
+function subtitle(text,a){ctx.save();ctx.globalAlpha=a;ctx.font=`36px ${FONT}`;const lines=wrap(text,1640),h=lines.length*50+28,y=H-h-30;
+  ctx.fillStyle='rgba(0,0,0,.62)';rr(130,y,1660,h,18);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='center';
+  lines.forEach((l,i)=>ctx.fillText(l,960,y+50+i*50-4));ctx.restore()}
+
+const TOTAL=SC.reduce((a,s)=>a+s.dur,0);
+window.TOTAL=TOTAL;window.SCENES=SC.map(s=>s.id);
+window.render=function(t){
+  t=clamp(t,0,TOTAL-1e-6);let acc=0,def=SC[0],lt=t;
+  for(const s of SC){if(t<acc+s.dur){def=s;lt=t-acc;break}acc+=s.dur}
+  const sc=BUILD[def.id](lt);
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
+  ctx.save();ctx.translate(960,540);ctx.scale(sc.cam.z,sc.cam.z);ctx.translate(-sc.cam.x,-sc.cam.y);ctx.textAlign='left';sc.draw();ctx.restore();
+  (def.labels||[]).forEach(l=>{const a=Math.min(es(lt,l.a,l.a+.4),1-es(lt,l.b-.3,l.b));if(a>0)label(l.t,l.s||0,a)});
+  if(def.sub)subtitle(def.sub,Math.min(es(lt,.2,.6),1-es(lt,def.dur-.5,def.dur-.2)));
+  const fade=Math.max(1-seg(lt,0,.3),seg(lt,def.dur-.3,def.dur));
+  if(fade>0){ctx.fillStyle=`rgba(0,0,0,${fade})`;ctx.fillRect(0,0,W,H)}
+};
+render(0);
+</script></body></html>
