@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Calvin-Zyklus Tafelbild</title>
+<style>html,body{margin:0;background:#fff}canvas{display:block}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=1920,H=1080,FONT='"DejaVu Sans","Liberation Sans",Arial,sans-serif',PI=Math.PI;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const es=(t,a,b)=>ease(seg(t,a,b));
+const mix=(c1,c2,t)=>c1.map((v,i)=>Math.round(lerp(v,c2[i],t)));
+const rgb=(c,a=1)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const seedn=s=>{const x=Math.sin(s*91.7+13.3)*43758.5453;return x-Math.floor(x)};
+const INK='#25282e';
+const BLUEc=[43,108,212],ORANGEc=[240,138,28],TEALc=[15,181,162],GRAYc=[110,115,122],REDc=[217,67,59],GREENc=[46,154,77],GOLDc=[243,184,32],PURPLEc=[122,79,196],PALEc=[190,215,195],GSPENT=[170,172,178];
+const hex=c=>rgb(c);
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+
+/* ---------- Filzstift-Helfer ---------- */
+function line(x1,y1,x2,y2,p=1,col=INK,w=5){
+  if(p<=0)return;const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,o=(seedn(x1+y2)-.5)*Math.min(10,L*.06);
+  const ex=lerp(x1,x2,p),ey=lerp(y1,y2,p);ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x1,y1);
+  ctx.quadraticCurveTo(lerp(x1,ex,.5)-dy/L*o*p,lerp(y1,ey,.5)+dx/L*o*p,ex,ey);ctx.stroke();ctx.restore()}
+function arrow(x1,y1,x2,y2,p=1,col=INK,w=5){
+  line(x1,y1,x2,y2,p,col,w);if(p<.95)return;const a=Math.atan2(y2-y1,x2-x1);ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(x2-Math.cos(a-.5)*24,y2-Math.sin(a-.5)*24);ctx.lineTo(x2,y2);ctx.lineTo(x2-Math.cos(a+.5)*24,y2-Math.sin(a+.5)*24);ctx.stroke();ctx.restore()}
+function strokeP(path,perim,p,col,w,fill,fa=1){ // Pfad fortschreitend zeichnen
+  if(p<=0)return;ctx.save();path();if(fill){ctx.globalAlpha=fa;ctx.fillStyle=fill;ctx.fill();ctx.globalAlpha=1}
+  ctx.setLineDash([p>=1?perim*4:p*perim+.01,perim*4]);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.restore()}
+function txt(s,x,y,size,col,p=1,o={}){
+  if(p<=0)return;ctx.save();ctx.font=`${o.light?'':'bold '}${o.italic?'italic ':''}${size}px ${FONT}`;const w=ctx.measureText(s).width;
+  let x0=x;if(o.align==='center')x0=x-w/2;else if(o.align==='right')x0=x-w;
+  ctx.beginPath();ctx.rect(x0-12,y-size*1.15,(w+24)*p,size*1.5);ctx.clip();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(s,x0,y);ctx.restore();return w}
+function tw(s,size,light){ctx.save();ctx.font=`${light?'':'bold '}${size}px ${FONT}`;const w=ctx.measureText(s).width;ctx.restore();return w}
+
+/* ---------- Figuren ---------- */
+function atom(x,y,col,r=20,lab='C',a=1,sc=1){ctx.save();ctx.globalAlpha*=a;ctx.translate(x,y);ctx.scale(sc,sc);
+  ctx.fillStyle=rgb(col);ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3.5;ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font=`bold ${r*.95}px ${FONT}`;ctx.textAlign='center';ctx.fillText(lab,0,r*.34);ctx.restore()}
+function chainDraw(pts,cols,o={}){ // cols: Farbe oder Array von Farben
+  for(let i=0;i<pts.length-1;i++){const al=o.bondA?o.bondA[i]:1;if(al<=0)continue;ctx.save();ctx.globalAlpha*=al;line(pts[i].x,pts[i].y,pts[i+1].x,pts[i+1].y,1,INK,5);ctx.restore()}
+  pts.forEach((p,i)=>{const c=Array.isArray(cols[0])?cols[i]:cols;atom(p.x,p.y,c,20,'C',o.atomA?o.atomA[i]:1,o.sc?o.sc[i]:1)})}
+const chainPts=(x,y,n,step=56)=>Array.from({length:n},(_,i)=>({x:x+i*step,y}));
+function eye(x,y,r,lx,ly){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
+  const d=Math.hypot(lx,ly)||1;ctx.fillStyle=INK;ctx.beginPath();ctx.arc(x+lx/d*r*.35,y+ly/d*r*.35,r*.45,0,7);ctx.fill()}
+function co2(x,y,t,sc=1,a=1){ctx.save();ctx.globalAlpha*=a;y+=Math.sin(t*3+x)*4;ctx.translate(x,y);ctx.scale(sc,sc);
+  ctx.strokeStyle=INK;ctx.lineWidth=4;for(const s of[-1,1])for(const d of[-4,4]){ctx.beginPath();ctx.moveTo(s*20,d);ctx.lineTo(s*38,d);ctx.stroke()}
+  for(const s of[-1,1]){ctx.fillStyle=rgb(REDc);ctx.beginPath();ctx.arc(s*52,0,17,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3.5;ctx.stroke();
+    ctx.fillStyle='#fff';ctx.font=`bold 17px ${FONT}`;ctx.textAlign='center';ctx.fillText('O',s*52,6)}
+  ctx.fillStyle=rgb(GRAYc);ctx.beginPath();ctx.arc(0,0,24,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3.5;ctx.stroke();
+  eye(-9,-5,7,1,0);eye(9,-5,7,1,0);ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,5,8,.2,PI-.2);ctx.stroke();ctx.restore()}
+function rubisco(x,y,tx,ty,t,label=true){y+=Math.sin(t*3)*4;
+  const bx=x-40,by=y+12;ctx.lineCap='round';ctx.strokeStyle=rgb(PURPLEc);ctx.lineWidth=18;ctx.beginPath();ctx.moveTo(bx,by);ctx.quadraticCurveTo((bx+tx)/2,(by+ty)/2+26,tx,ty);ctx.stroke();
+  const a=Math.atan2(ty-by,tx-bx);ctx.lineWidth=8;for(const d of[-.7,.7]){ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(tx+Math.cos(a+d)*26,ty+Math.sin(a+d)*26);ctx.stroke()}
+  ctx.fillStyle=rgb(PURPLEc);ctx.beginPath();ctx.ellipse(x,y,62,56,0,0,7);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=4;ctx.stroke();
+  const lx=tx-x,ly=ty-y;eye(x-20,y-12,13,lx,ly);eye(x+14,y-12,13,lx,ly);
+  if(label){ctx.fillStyle=rgb(PURPLEc);ctx.font=`bold 28px ${FONT}`;ctx.textAlign='center';ctx.fillText('Rubisco',x,y+92)}}
+function token(x,y,kind,spent,a=1,s=1){const lab=kind==='ATP'?(spent?'ADP+Pᵢ':'ATP'):(spent?'NADP⁺':'NADPH');
+  const col=kind==='ATP'?(spent?GSPENT:GOLDc):(spent?PALEc:GREENc);ctx.save();ctx.globalAlpha*=a;ctx.translate(x,y);ctx.scale(s,s);
+  ctx.font=`bold 26px ${FONT}`;const w=ctx.measureText(lab).width+30;ctx.fillStyle=rgb(col);rr(-w/2,-21,w,42,21);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3.5;ctx.stroke();
+  ctx.fillStyle=(kind==='NADPH'&&!spent)?'#fff':'#222';ctx.textAlign='center';ctx.fillText(lab,0,9);ctx.restore()}
+function hexVerts(cx,cy,r){return Array.from({length:6},(_,i)=>({x:cx+r*Math.cos((30+60*i)*PI/180),y:cy+r*Math.sin((30+60*i)*PI/180)}))}
+function hexagon(cx,cy,r,filled,t,col=TEALc,glow=0){const v=hexVerts(cx,cy,r);
+  if(glow>0){ctx.save();ctx.shadowColor='rgba(255,200,40,.9)';ctx.shadowBlur=40*glow;ctx.fillStyle='rgba(255,236,150,.55)';ctx.beginPath();v.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fill();ctx.restore()}
+  for(let i=0;i<6;i++){const a=v[i],b=v[(i+1)%6],on=filled[i]&&filled[(i+1)%6];ctx.save();ctx.setLineDash(on?[]:[10,10]);ctx.strokeStyle=on?INK:'#aab';ctx.lineWidth=on?5:3;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore()}
+  v.forEach((p,i)=>{if(filled[i])atom(p.x,p.y,col,19,'C');else{ctx.save();ctx.setLineDash([6,6]);ctx.strokeStyle='#99a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y,19+Math.sin(t*4+i)*2,0,7);ctx.stroke();ctx.restore()}});return v}
+
+/* ---------- Tafel, Kreislauf, Bilanz ---------- */
+function board(){ctx.fillStyle='#fcfcf9';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#d3d6dc';ctx.lineWidth=8;rr(14,14,W-28,H-28,26);ctx.stroke()}
+function header(s,T,col=INK,t0=.2){const p=es(T,t0,t0+1.2);const w=txt(s,90,135,56,col,p);if(w)line(90,160,90+w*p,160,1,col,4)}
+const STAGE=[{l:'1  Fixierung',c:ORANGEc,a0:-80,a1:20},{l:'2  Reduktion',c:TEALc,a0:40,a1:140},{l:'3  Regeneration',c:BLUEc,a0:160,a1:260}];
+function cycleMini(cx,cy,s,hl,o={}){const R=110*s,lw=(a)=>a*Math.max(.8,s*.65);
+  STAGE.forEach((A,i)=>{const p=o.p?o.p[i]:1;if(p<=0)return;const on=hl===0||hl===i+1;
+    ctx.save();ctx.strokeStyle=on?rgb(A.c):'#cfd2d8';ctx.lineWidth=lw(hl===i+1?13:8);ctx.lineCap='round';ctx.beginPath();ctx.arc(cx,cy,R,A.a0*PI/180,(A.a0+(A.a1-A.a0)*p)*PI/180);ctx.stroke();
+    if(p>=1){const e=A.a1*PI/180,ex=cx+R*Math.cos(e),ey=cy+R*Math.sin(e),ta=e+PI/2,k=22*Math.max(.8,s*.7);
+      ctx.fillStyle=on?rgb(A.c):'#cfd2d8';ctx.beginPath();ctx.moveTo(ex+Math.cos(ta)*k,ey+Math.sin(ta)*k);ctx.lineTo(ex+Math.cos(ta+2.4)*k*.8,ey+Math.sin(ta+2.4)*k*.8);ctx.lineTo(ex+Math.cos(ta-2.4)*k*.8,ey+Math.sin(ta-2.4)*k*.8);ctx.closePath();ctx.fill()}
+    const m=((A.a0+A.a1)/2)*PI/180;if(p>=.9){ctx.fillStyle=on?rgb(A.c):'#cfd2d8';ctx.beginPath();ctx.arc(cx+R*Math.cos(m),cy+R*Math.sin(m),20*Math.max(.8,s*.7),0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font=`bold ${26*Math.max(.8,s*.7)}px ${FONT}`;ctx.textAlign='center';ctx.fillText(String(i+1),cx+R*Math.cos(m),cy+R*Math.sin(m)+9*Math.max(.8,s*.7))}
+    ctx.restore();
+    const lp=o.p?o.p[i]:1;if(lp>=.9)txt(A.l,cx-R+10,cy+R+55+i*46*Math.max(.9,s*.6),30*Math.max(.9,s*.55),on?rgb(A.c):'#9aa',es(lp,.9,1));});
+  ctx.save();ctx.fillStyle='#889';ctx.font=`bold ${22*Math.max(.9,s*.7)}px ${FONT}`;ctx.textAlign='center';ctx.fillText('Calvin-',cx,cy-2);ctx.fillText('Zyklus',cx,cy+24*Math.max(.9,s*.7));ctx.restore()}
+function bilanz(T,lines){const X=1450;const b0=Math.max(0,lines[0].a-.6),bp=es(T,b0,b0+.7);txt('C-Bilanz',X,690,32,'#556',bp);line(X,702,X+200*bp,702,1,'#556',3);
+  lines.forEach((l,i)=>txt(l.t,X,750+i*50,29,l.c||INK,es(T,l.a,l.a+.9)))}
+const COLX=[220,468],ROWS=[290,470,650],pgsX=(i)=>COLX[i%2],pgsY=(i)=>ROWS[i>>1];
+
+/* ---------- Szenen ---------- */
+function title(T){board();const p=es(T,.3,2.4);txt('Wie wird aus Luft Zucker?',960,430,100,INK,p,{align:'center'});
+  txt('Der Calvin-Zyklus',960,540,58,rgb(BLUEc),es(T,2.5,3.6),{align:'center'});
+  const a=es(T,3,4.2);ctx.save();ctx.globalAlpha=a;co2(520,780,T,1.2);ctx.restore();
+  arrow(700,780,1180,780,es(T,3.4,4.4),INK,6);txt('?',940,740,70,rgb(REDc),es(T,3.8,4.5),{align:'center'});
+  if(a>0){ctx.save();ctx.globalAlpha=es(T,4,4.8);hexagon(1360,780,80,[1,1,1,1,1,1].map(x=>0),T);ctx.restore()}}
+function s1(T){board();
+  const zp=es(T,4.8,6.8),z=lerp(1,1.9,zp),cxm=lerp(960,700,zp);
+  ctx.save();ctx.translate(960,540);ctx.scale(z,z);ctx.translate(-cxm,-540);
+  strokeP(()=>rr(220,250,960,580,60),2*(960+580),es(T,.6,2.4),INK,6,'#eef6e9',es(T,2.2,3));
+  txt('Pflanzenzelle',240,235,34,'#556',es(T,2,2.9));
+  const cx=lerp(130,380,es(T,1.8,3.6)),ca=Math.min(es(T,.3,1),1-es(T,4.5,5.4));if(ca>0){ctx.save();ctx.globalAlpha=ca;co2(cx,540,T,1.1);ctx.restore();txt('aus der Luft',40,630,26,INK,es(T,.7,1.7))}
+  const ell=()=>{ctx.beginPath();ctx.ellipse(700,540,280,170,0,0,7)};
+  strokeP(ell,1400,es(T,2.8,4.3),rgb(GREENc),6,'#d4eed0',es(T,3.6,4.4));
+  txt('Chloroplast',700,350,38,rgb(GREENc),Math.min(es(T,4.2,5),1-es(T,5.2,5.8)),{align:'center'});
+  [[560,520],[700,630],[850,510]].forEach(([x,y],i)=>{const p=es(T,7+i*.3,7.6+i*.3);if(p<=0)return;ctx.save();ctx.globalAlpha=p;
+    for(let k=0;k<4;k++){ctx.fillStyle=rgb(GREENc);rr(x-45,y-30+k*17,90,13,6);ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke()}ctx.restore()});
+  txt('Lichtreaktion',560,455,28,rgb(GREENc),es(T,7.8,8.8),{align:'center'});
+  txt('Stroma',880,650,42,rgb(BLUEc),es(T,8.4,9.4));arrow(870,628,800,585,es(T,9,9.6),rgb(BLUEc),5);
+  const tk=[['ATP',[850,510],[760,555]],['NADPH',[850,510],[690,500]],['ATP',[700,630],[700,575]],['NADPH',[560,520],[630,555]]];
+  tk.forEach(([k,a,b],i)=>{const p=es(T,9.6+i*.5,11+i*.5);if(p<=0)return;token(lerp(a[0],b[0],p)+Math.sin(T*2+i)*4,lerp(a[1],b[1],p)+Math.cos(T*2+i)*4,k,false,Math.min(1,p*3),.8)});
+  ctx.restore();
+  const h1=1-es(T,5,5.6);if(h1>0){ctx.save();ctx.globalAlpha=h1;header('Wie wird aus CO₂ in der Luft Zucker?',T,INK,.2);ctx.restore()}
+  if(T>5.6)header('Ort: Stroma des Chloroplasten',T-5.8+.2,rgb(GREENc),.2)}
+function s2(T){board();header('Der Calvin-Zyklus hat drei Stufen',T);
+  const big=1-es(T,5.4,7.4),cx=lerp(1640,700,big),cy=lerp(300,470,big),s=lerp(1,1.9,big);
+  const pr=[0,1,2].map(i=>es(T,1.4+i*1.2,2.5+i*1.2));
+  cycleMini(cx,cy,s,0,{p:pr});
+  const rows=ROWS;
+  if(T>7.2){for(let k=0;k<3;k++){const t0=7.4+k*.7,pts=chainPts(240,rows[k],5);
+    const bondA=pts.slice(1).map((_,i)=>es(T,t0+i*.12,t0+i*.12+.25)),atomA=pts.map((_,i)=>es(T,t0+i*.12,t0+i*.12+.3));
+    chainDraw(pts,BLUEc,{bondA,atomA,sc:atomA.map(a=>.6+.4*a)});
+    const ca=es(T,10.5+k*.4,11.3+k*.4);if(ca>0)co2(900,rows[k],T,ca,ca)}
+    txt('3 × RuBP (C₅)',240,235,34,rgb(BLUEc),es(T,9,10));txt('3 × CO₂',830,235,34,INK,es(T,12,13))}
+  bilanz(T,[{t:'Start: 3 × C₅ = 15 C',a:9.6,c:rgb(BLUEc)},{t:'+ 3 × CO₂ = 3 C',a:12.5}])}
+function s3(T){board();header('Stufe 1 · CO₂-Fixierung',T,rgb(ORANGEc));cycleMini(1640,300,1,1);
+  const T0=[1.5,5,8.5],AR=k=>({x:630,y:ROWS[k]}),PK=k=>({x:1010,y:ROWS[k]});
+  let rp={x:1250,y:470},tip;const lp=(a,b,t)=>({x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t)});
+  for(let k=0;k<3;k++){const l=T-T0[k],prev=k?AR(k-1):{x:1250,y:470};
+    if(l>=0&&l<.7)rp=lp(prev,PK(k),ease(l/.7));else if(l>=.7&&l<1.7)rp=lp(PK(k),AR(k),ease(l-.7));else if(l>=1.7)rp=AR(k)}
+  const rest={x:rp.x-85,y:rp.y+38};tip=rest;const items=[];
+  for(let k=0;k<3;k++){const l=T-T0[k],row=ROWS[k];
+    let co=null;
+    if(l<.7){co={x:900,y:row};if(l>.35){const q=es(l,.35,.7);tip=lp(rest,co,q)}}
+    else if(l<1.7){co={x:rp.x-110,y:rp.y};tip={x:co.x+14,y:co.y}}
+    else if(l<2.0){const q=es(l,1.7,2.0);tip=lp({x:520,y:row},rest,q)}
+    const base=chainPts(240,row,5);
+    if(l<1.7){chainDraw(base,BLUEc);if(co)co2(co.x,co.y,T)}
+    else{ // 6 Atome
+      const wob=l>2&&l<2.7?Math.sin((l-2)*45)*4:0,q=es(l,2.7,3.5);
+      const pts=chainPts(240,row,6).map((p,i)=>({x:p.x+(i<3?-20*q:60*q),y:p.y+wob*(i%2?1:-1)}));
+      const newC=mix(GRAYc,BLUEc,seg(l,1.8,2.2));const cols=pts.map((p,i)=>{const b=i===5?newC:BLUEc;return mix(b,ORANGEc,q)});
+      chainDraw(pts,cols,{bondA:[1,1,1-q,1,1]});
+      if(l>2&&l<2.6){const m=pts[2].x+28;ctx.save();ctx.globalAlpha=1-seg(l,2.3,2.6);for(let i=0;i<8;i++){const a=i/8*6.28;line(m+Math.cos(a)*40,row+Math.sin(a)*34,m+Math.cos(a)*62,row+Math.sin(a)*52,1,rgb(GOLDc),5)}ctx.restore()}
+      txt('instabil: C₆',620,row-34,28,rgb(REDc),Math.min(es(l,2,2.5),1-es(l,2.9,3.4)));
+      if(l<2.2&&co===null){/* Sauerstoffe verblassen */}}
+  }
+  rubisco(rp.x,rp.y,tip.x,tip.y,T);
+  txt('6 × PGS (C₃)',340,235,36,rgb(ORANGEc),es(T,12.5,13.5));
+  bilanz(T,[{t:'15 C + 3 C = 18 C',a:3},{t:'→ 6 × C₃ = 18 C',a:12.5,c:rgb(ORANGEc)}])}
+function s4(T){board();header('Stufe 2 · Reduktion',T,rgb(TEALc));cycleMini(1640,300,1,2);
+  ctx.save();ctx.strokeStyle='#aab';ctx.lineWidth=4;ctx.setLineDash([12,10]);rr(1070,150,260,90,16);ctx.stroke();ctx.restore();txt('Lichtreaktion',1200,205,28,rgb(GREENc),es(T,.4,1.2),{align:'center'});
+  const box={x:1200,y:195};
+  for(let i=0;i<6;i++){const t0=1+i*1.3,l=T-t0,cx=pgsX(i)+56,y=pgsY(i);
+    const done=seg(l,.8,1.5),col=mix(ORANGEc,TEALc,es(l,.8,1.5));
+    chainDraw(chainPts(pgsX(i),y,3),col);
+    if(l>0&&l<2.3){const fly=es(l,0,.8),back=es(l,1.5,2.2),a=1-back*.9;
+      for(const [kind,dy] of [['NADPH',-58],['ATP',58]]){const dock={x:cx,y:y+dy},sx=lerp(box.x,dock.x,fly),sy=lerp(box.y,dock.y,fly)-Math.sin(fly*PI)*80;
+        const px=lerp(sx,box.x,back),py=lerp(sy,box.y,back);token(px,py,kind,l>.9,Math.max(.1,a)*Math.min(1,l*4),.85)}
+      if(l>.8&&l<1.3){ctx.save();ctx.globalAlpha=1-seg(l,.8,1.3);for(let k=0;k<8;k++){const a=k/8*6.28;line(cx+Math.cos(a)*50,y+Math.sin(a)*34,cx+Math.cos(a)*74,y+Math.sin(a)*50,1,rgb(GOLDc),5)}ctx.restore()}}}
+  txt('NADPH → NADP⁺',800,520,40,rgb(GREENc),es(T,2,3));txt('ATP → ADP + Pᵢ',800,590,40,'#b58300',es(T,3,4));
+  txt('6 × Triosephosphat (C₃)',800,700,36,rgb(TEALc),es(T,9,10.2));
+  bilanz(T,[{t:'6 × C₃ = 18 C',a:1},{t:'C-Zahl bleibt gleich',a:8}])}
+function s5(T){board();header('Ausschleusung',T,rgb(TEALc));cycleMini(1640,300,1,2);
+  strokeP(()=>rr(170,235,480,500,30),2*(480+500),es(T,.4,1.8),'#99a',4);ctx.save();ctx.setLineDash([]);ctx.restore();txt('Zyklus',190,222,30,'#778',es(T,1.4,2.2));
+  const exitP=es(T,2,4),hv=hexVerts(1120,490,115);
+  for(let i=0;i<6;i++){const col=TEALc;let pts=chainPts(pgsX(i),pgsY(i),3);
+    if(i===5){const base=chainPts(lerp(468,700,exitP),650,3);
+      if(T<4.2)pts=base;else{pts=base.map((p,j)=>{const q=es(T,4.2+j*.35,5.8+j*.35);return{x:lerp(p.x,hv[j].x,q),y:lerp(p.y,hv[j].y,q)-Math.sin(q*PI)*50}})}
+      const joined=T>=4.2&&seg(T,4.2,6.3)>=1;if(joined)continue;
+      chainDraw(pts,col,{bondA:T<4.2?[1,1]:[1-es(T,4.2,5),1-es(T,4.5,5.3)]});continue}
+    chainDraw(pts,col)}
+  txt('verlässt den Zyklus',680,604,30,INK,es(T,2.6,3.6));
+  const gh=es(T,3.4,4.6);if(gh>0){const filled=[T>5.8,T>6.15,T>6.5,0,0,0];ctx.save();ctx.globalAlpha=gh;hexagon(1120,490,115,filled,T);ctx.restore()}
+  txt('Glucose (C₆)',1120,330,38,rgb(TEALc),es(T,4.6,5.6),{align:'center'});
+  txt('1. Durchlauf: 3 C',1120,680,30,rgb(TEALc),es(T,7,8),{align:'center'});txt('2. Durchlauf: noch 3 C',1120,730,30,'#889',es(T,8.8,9.8),{align:'center'});
+  bilanz(T,[{t:'− 1 × C₃ (3 C)',a:3.2,c:rgb(TEALc)},{t:'5 × C₃ = 15 C bleiben',a:6}])}
+function s6(T){board();header('Stufe 3 · Regeneration',T,rgb(BLUEc));cycleMini(1640,300,1,3);
+  txt('5 × C₃ → 3 × C₅',250,225,34,rgb(BLUEc),es(T,.6,1.8));
+  const oldP=a=>{const i=Math.floor(a/3),j=a%3;return{x:pgsX(i)+56*j,y:pgsY(i)}},newP=a=>{const m=Math.floor(a/5),n=a%5;return{x:800+56*n,y:ROWS[m]}};
+  const pos=[],cols=[];for(let a=0;a<15;a++){const q=es(T,3+a*.1,6+a*.1),o=oldP(a),n=newP(a);
+    pos.push({x:lerp(o.x,n.x,q),y:lerp(o.y,n.y,q)-Math.sin(q*PI)*70*((a%2)?1:-1)});cols.push(mix(TEALc,BLUEc,q))}
+  const ba=1-es(T,3,4.4),bb=es(T,7.4,8.6);
+  for(let a=0;a<15;a++){const i=Math.floor(a/3),j=a%3;if(j<2&&ba>0){ctx.save();ctx.globalAlpha=ba;line(pos[a].x,pos[a].y,pos[a+1].x,pos[a+1].y,1,INK,5);ctx.restore()}
+    const n=a%5;if(n<4&&bb>0){ctx.save();ctx.globalAlpha=bb;line(pos[a].x,pos[a].y,pos[a+1].x,pos[a+1].y,1,INK,5);ctx.restore()}}
+  pos.forEach((p,a)=>atom(p.x,p.y,cols[a],20,'C'));
+  const box={x:1200,y:195};ctx.save();ctx.strokeStyle='#aab';ctx.lineWidth=4;ctx.setLineDash([12,10]);rr(1070,150,260,90,16);ctx.stroke();ctx.restore();txt('Lichtreaktion',1200,205,28,rgb(GREENc),es(T,.4,1.2),{align:'center'});
+  for(let k=0;k<3;k++){const t0=1.6+k*.5,l=T-t0;if(l<=0||l>5.2)continue;const fly=es(l,0,.9),back=es(l,3.6,4.6),dock={x:690,y:340+k*130};
+    const sx=lerp(box.x,dock.x,fly),sy=lerp(box.y,dock.y,fly)-Math.sin(fly*PI)*60;token(lerp(sx,box.x,back),lerp(sy,box.y,back),'ATP',l>2.2,Math.max(.1,1-back*.9),.85)}
+  txt('3 × ATP → 3 × ADP + Pᵢ',640,540,30,'#b58300',es(T,3,4),{align:'center'});
+  txt('3 × RuBP (C₅)',800,235,34,rgb(BLUEc),es(T,8.4,9.4));
+  const lp=es(T,9.5,11);if(lp>0){arrow(1050,780,300,780,lp,rgb(BLUEc),6);txt('CO₂-Akzeptor ist zurück: neuer Durchlauf',300,835,32,rgb(BLUEc),es(T,10.4,11.6))}
+  bilanz(T,[{t:'5 × C₃ = 15 C',a:1},{t:'→ 3 × C₅ = 15 C',a:7.5,c:rgb(BLUEc)}])}
+function s7(T){board();header('Die Antwort',T);
+  txt('Frage: Wie wird aus Luft Zucker?',90,250,44,INK,es(T,.8,2.2));
+  txt('①  Fixieren:  CO₂ + RuBP → 2 PGS',110,340,42,rgb(ORANGEc),es(T,2.2,3.6));
+  txt('②  Reduzieren:  PGS → Triosephosphat',110,420,42,rgb(TEALc),es(T,3.6,5));
+  txt('③  Regenerieren:  5 C₃ → 3 C₅',110,500,42,rgb(BLUEc),es(T,5,6.4));
+  line(90,560,1250*es(T,6.6,7.4)+90,560,1,'#99a',4);
+  txt('6 CO₂ + 12 NADPH + H⁺ + 18 ATP',110,650,42,'#7a5200',es(T,7,8.6));
+  txt('→ C₆H₁₂O₆ + 12 NADP⁺ + 18 ADP + 18 Pᵢ + 6 H₂O',110,720,42,'#7a5200',es(T,8.4,10.4));
+  const g=es(T,8,9.5);if(g>0){ctx.save();ctx.globalAlpha=g;hexagon(1640,400,115,[1,1,1,1,1,1],T,TEALc,.6+.4*Math.sin(T*3));ctx.restore();txt('Glucose',1640,580,36,rgb(TEALc),es(T,9,10),{align:'center'})}
+  txt('Merke: fixieren – reduzieren – regenerieren',110,810,38,INK,es(T,10.6,12))}
+function legend(T){board();txt('Legende',960,120,64,INK,es(T,.2,1.2),{align:'center'});
+  const items=[
+   ['Rubisco','Enzym, bindet CO₂',(x,y)=>rubisco(x,y-10,x-70,y+40,T,false)],
+   ['CO₂','Kohlenstoffdioxid',(x,y)=>co2(x,y,T,.9)],
+   ['RuBP (C₅)','Ribulose-1,5-bisphosphat',(x,y)=>chainDraw(chainPts(x-112,y,5),BLUEc)],
+   ['PGS (C₃)','Phosphoglycerat',(x,y)=>chainDraw(chainPts(x-56,y,3),ORANGEc)],
+   ['Triosephosphat (C₃)','Glycerinaldehyd-3-phosphat',(x,y)=>chainDraw(chainPts(x-56,y,3),TEALc)],
+   ['ATP → ADP + Pᵢ','Energie, verbraucht',(x,y)=>{token(x-80,y,'ATP',false);token(x+85,y,'ATP',true)}],
+   ['NADPH → NADP⁺','Reduktionsmittel, verbraucht',(x,y)=>{token(x-80,y,'NADPH',false);token(x+85,y,'NADPH',true)}],
+   ['Glucose (C₆)','Zucker aus 2 × C₃',(x,y)=>hexagon(x,y,52,[1,1,1,1,1,1],T,TEALc)]];
+  items.forEach((it,i)=>{const cx=250+(i%4)*475,cy=330+(i>>2)*330,a=es(T,.6+i*.35,1.2+i*.35);if(a<=0)return;ctx.save();ctx.globalAlpha=a;
+    ctx.fillStyle='rgba(120,130,150,.08)';rr(cx-215,cy-110,430,270,24);ctx.fill();ctx.strokeStyle='#cfd2d8';ctx.lineWidth=3;ctx.stroke();
+    it[2](cx,cy);ctx.textAlign='center';ctx.fillStyle=INK;ctx.font=`bold 27px ${FONT}`;ctx.fillText(it[0],cx,cy+95);ctx.fillStyle='#667';ctx.font=`22px ${FONT}`;ctx.fillText(it[1],cx,cy+130);ctx.restore()});
+  txt('Fixieren',560,905,50,rgb(ORANGEc),es(T,5,5.8),{align:'center'});txt('·',760,905,50,INK,es(T,5.6,5.9),{align:'center'});
+  txt('Reduzieren',960,905,50,rgb(TEALc),es(T,5.8,6.6),{align:'center'});txt('·',1160,905,50,INK,es(T,6.4,6.7),{align:'center'});txt('Regenerieren',1380,905,50,rgb(BLUEc),es(T,6.6,7.4),{align:'center'})}
+
+/* ---------- Szenenliste ---------- */
+const N=[
+'Wie wird aus CO₂ in der Luft Zucker? Das passiert im Stroma der Chloroplasten, im Calvin-Zyklus. ATP und NADPH aus der Lichtreaktion liefern die Energie.',
+'Der Zyklus hat drei Stufen: Fixierung, Reduktion und Regeneration. Wir starten mit drei Molekülen Ribulose-1,5-bisphosphat, kurz RuBP, mit je fünf C-Atomen, und mit drei CO₂.',
+'Stufe eins, die Fixierung: Das Enzym Rubisco bindet jedes CO₂ an ein RuBP. Der instabile C₆-Körper zerfällt sofort in zwei C₃-Körper, das Phosphoglycerat, kurz PGS. Aus fünfzehn plus drei C-Atomen werden so sechs PGS mit je drei C-Atomen.',
+'Stufe zwei, die Reduktion: NADPH reduziert das PGS, ATP liefert dabei Energie. Es entsteht Glycerinaldehyd-3-phosphat, kurz Triosephosphat.',
+'Von sechs Triosephosphat verlässt eines den Zyklus. Daraus wird später Glucose aufgebaut. Für ein Glucosemolekül sind zwei Durchläufe nötig.',
+'Stufe drei, die Regeneration: Die übrigen fünf Triosephosphat, also fünfzehn C-Atome, werden unter ATP-Verbrauch zu drei RuBP umgebaut. Der CO₂-Akzeptor ist wieder da.',
+'Die Antwort: Aus sechs CO₂, zwölf NADPH und achtzehn ATP entsteht ein Glucosemolekül, dazu Wasser. Merke: fixieren, reduzieren, regenerieren.'];
+const dsp=s=>Math.ceil((s.split(/\s+/).length/130*60+1.5)*2)/2;
+const REF=[13,15,17,12,12,13,13];
+const SC=[{id:'title',dur:5,ref:5,f:title}];
+['s1','s2','s3','s4','s5','s6','s7'].forEach((id,i)=>SC.push({id,dur:Math.max(dsp(N[i]),REF[i]-1),ref:REF[i],sub:N[i],f:[s1,s2,s3,s4,s5,s6,s7][i]}));
+SC.push({id:'legend',dur:9,ref:9,f:legend});
+const TOTAL=SC.reduce((a,s)=>a+s.dur,0);window.TOTAL=TOTAL;window.SCENES=SC;
+
+function wrap(text,maxW){const w=text.split(' '),lines=[];let cur='';for(const x of w){const t=cur?cur+' '+x:x;if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=x}else cur=t}lines.push(cur);return lines}
+function subtitle(text,a){ctx.save();ctx.globalAlpha=a;ctx.font=`34px ${FONT}`;const lines=wrap(text,1620),h=lines.length*46+26,y=H-h-34;
+  ctx.fillStyle='rgba(30,34,42,.88)';rr(130,y,1660,h,18);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='center';lines.forEach((l,i)=>ctx.fillText(l,960,y+44+i*46-4));ctx.restore()}
+window.render=function(t){t=clamp(t,0,TOTAL-1e-6);let acc=0,def=SC[0],lt=t;
+  for(const s of SC){if(t<acc+s.dur){def=s;lt=t-acc;break}acc+=s.dur}
+  const T=lt*def.ref/def.dur;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);ctx.textAlign='left';ctx.setLineDash([]);
+  def.f(T);
+  if(def.sub)subtitle(def.sub,Math.min(es(lt,.2,.6),1-es(lt,def.dur-.5,def.dur-.2)));
+  const fade=Math.max(1-seg(lt,0,.3),seg(lt,def.dur-.3,def.dur));if(fade>0){ctx.fillStyle=`rgba(252,252,249,${fade})`;ctx.fillRect(0,0,W,H)}};
+render(0);
+</script></body></html>
